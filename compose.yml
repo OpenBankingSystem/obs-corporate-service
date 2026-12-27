@@ -1,0 +1,27 @@
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector:0.138.0
+    profiles: [telemetry]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./deploy/otel-collector.local.yml:/etc/otelcol/config.yaml:ro
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: obs_corporate
+      POSTGRES_USER: obs_corporate
+      POSTGRES_PASSWORD: ${CORPORATE_DB_PASSWORD:?Set CORPORATE_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - corporate-data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U obs_corporate -d obs_corporate" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  corporate-data:

@@ -1,0 +1,48 @@
+# Optional cert-manager example for application gRPC, independent of Istio SDS.
+# Match issuer, DNS suffix and URI SANs to your PKI and allowlists before use.
+# The existing deployments also require ca.crt, see docs/crypto.md.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: obs-auth-grpc
+  namespace: obs
+spec:
+  secretName: obs-auth-tls
+  issuerRef: { name: obs-workload-ca, kind: Issuer }
+  privateKey: { algorithm: ECDSA, size: 384, encoding: PKCS8, rotationPolicy: Always }
+  usages: [digital signature, server auth, client auth]
+  dnsNames:
+    - obs-auth-service
+    - obs-auth-service.obs
+    - obs-auth-service.obs.svc
+    - obs-auth-service.obs.svc.cluster.local
+  uris: ["spiffe://obs.local/auth"]
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: obs-corporate-grpc
+  namespace: obs
+spec:
+  secretName: corporate-tls
+  issuerRef: { name: obs-workload-ca, kind: Issuer }
+  privateKey: { algorithm: ECDSA, size: 384, encoding: PKCS8, rotationPolicy: Always }
+  usages: [digital signature, server auth]
+  dnsNames:
+    - obs-corporate-service
+    - obs-corporate-service.obs
+    - obs-corporate-service.obs.svc
+    - obs-corporate-service.obs.svc.cluster.local
+  uris: ["spiffe://obs.local/corporate"]
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: obs-corporate-client
+  namespace: obs
+spec:
+  secretName: corporate-http-client-tls
+  issuerRef: { name: obs-workload-ca, kind: Issuer }
+  privateKey: { algorithm: ECDSA, size: 384, encoding: PKCS8, rotationPolicy: Always }
+  usages: [digital signature, client auth]
+  uris: ["spiffe://obs.local/corporate"]

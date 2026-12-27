@@ -1,0 +1,7 @@
+# Example for a new, dedicated namespace. For existing namespaces see docs/crypto.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: obs
+  labels:
+    istio.io/rev: obs-pqc

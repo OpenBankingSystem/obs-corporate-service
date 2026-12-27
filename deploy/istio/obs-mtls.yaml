@@ -1,0 +1,21 @@
+# This template assumes an OBS-only namespace and the standard DNS suffix.
+# Select the PQC-enabled revision on the namespace before rolling the workloads.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: obs
+spec:
+  mtls:
+    mode: STRICT
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: obs-mtls
+  namespace: obs
+spec:
+  host: "*.obs.svc.cluster.local"
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL

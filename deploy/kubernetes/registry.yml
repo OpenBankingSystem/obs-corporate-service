@@ -1,0 +1,114 @@
+# Supply the namespace, immutable image and actual workload URI SANs before use.
+# Secrets: corporate-db(url, username, password), corporate-tls(tls.crt, tls.key,
+# ca.crt), corporate-keys(cursor-key, receipt-key; optional http-reference-key: separate random 32 bytes in Base64).
+# REST dependencies additionally require corporate-http-client-tls(tls.crt,tls.key,ca.crt).
+# Keep endpoints empty until real Auth/policy services are available. HTTP then fails closed.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: obs-corporate-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: obs-corporate-service }
+  template:
+    metadata:
+      labels: { app: obs-corporate-service, sidecar.istio.io/inject: "true" }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: registry
+          image: obs-corporate-service:0.1.0
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: grpc, containerPort: 9090 }
+          env:
+            # JSSE policy for this JVM, including DB/Kafka when TLS is enabled.
+            # Require a hybrid-capable runtime and peers. Envoy has a separate policy.
+            - name: JAVA_TOOL_OPTIONS
+              value: >-
+                -Dio.netty.handler.ssl.noOpenSsl=true
+                -Dio.grpc.netty.shaded.io.netty.handler.ssl.noOpenSsl=true
+                -Djdk.tls.client.protocols=TLSv1.3
+                -Djdk.tls.server.protocols=TLSv1.3
+                -Djdk.tls.namedGroups=X25519MLKEM768
+            - name: CORPORATE_DB_URL
+              valueFrom: { secretKeyRef: { name: corporate-db, key: url } }
+            - name: CORPORATE_DB_USERNAME
+              valueFrom: { secretKeyRef: { name: corporate-db, key: username } }
+            - name: CORPORATE_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: corporate-db, key: password } }
+            - name: CORPORATE_CURSOR_KEY
+              valueFrom: { secretKeyRef: { name: corporate-keys, key: cursor-key } }
+            - name: CORPORATE_RECEIPT_KEY
+              valueFrom: { secretKeyRef: { name: corporate-keys, key: receipt-key } }
+            - name: SPRING_CONFIG_IMPORT
+              value: optional:file:/run/corporate-rotation/rotation.yml
+            - { name: CORPORATE_TLS_CERTIFICATE, value: /run/corporate-tls/tls.crt }
+            - { name: CORPORATE_TLS_PRIVATE_KEY, value: /run/corporate-tls/tls.key }
+            - { name: CORPORATE_TLS_CA, value: /run/corporate-tls/ca.crt }
+            - { name: CORPORATE_READERS, value: "" }
+            - { name: CORPORATE_WRITERS, value: "" }
+            - { name: CORPORATE_DELEGATED_READERS, value: "" }
+            - name: CORPORATE_HTTP_REFERENCE_KEY
+              valueFrom: { secretKeyRef: { name: corporate-keys, key: http-reference-key, optional: true } }
+            - { name: CORPORATE_HTTP_CLIENT_AUTH, value: "" }
+            - { name: CORPORATE_HTTP_CLIENT_PERMISSIONS, value: "" }
+            - { name: CORPORATE_HTTP_BANK_AUTH, value: "" }
+            - { name: CORPORATE_HTTP_BANK_PERMISSIONS, value: "" }
+            - { name: CORPORATE_HTTP_TLS_CERTIFICATE, value: /run/corporate-http-tls/tls.crt }
+            - { name: CORPORATE_HTTP_TLS_PRIVATE_KEY, value: /run/corporate-http-tls/tls.key }
+            - { name: CORPORATE_HTTP_TLS_CA, value: /run/corporate-http-tls/ca.crt }
+            - { name: CORPORATE_OTLP_ENDPOINT, value: "http://otel-collector:4318" }
+            - { name: CORPORATE_ENVIRONMENT, value: "production" }
+            - { name: CORPORATE_TRACE_SAMPLE_RATE, value: "1.0" }
+            - { name: CORPORATE_OTLP_LOGS_ENABLED, value: "true" }
+            - { name: CORPORATE_OTLP_TRACES_ENABLED, value: "true" }
+            - { name: CORPORATE_OTLP_METRICS_ENABLED, value: "true" }
+          volumeMounts:
+            - { name: http-client-tls, mountPath: /run/corporate-http-tls, readOnly: true }
+            - { name: tls, mountPath: /run/corporate-tls, readOnly: true }
+            - { name: rotation, mountPath: /run/corporate-rotation, readOnly: true }
+            - { name: temporary, mountPath: /tmp }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ ALL ] }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+      volumes:
+        - name: tls
+          secret: { secretName: corporate-tls, defaultMode: 0440 }
+        - name: http-client-tls
+          secret: { secretName: corporate-http-client-tls, defaultMode: 0440, optional: true }
+        - name: rotation
+          secret: { secretName: corporate-rotation, defaultMode: 0440, optional: true }
+        - name: temporary
+          emptyDir: { }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: obs-corporate-service
+spec:
+  selector: { app: obs-corporate-service }
+  ports:
+    - { name: tcp-grpc, port: 9090, targetPort: grpc }
+    - { name: http, port: 8080, targetPort: http }

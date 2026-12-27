@@ -1,0 +1,165 @@
+spring:
+  kafka:
+    bootstrap-servers: ${CORPORATE_KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    properties:
+      ssl.protocol: TLSv1.3
+      ssl.enabled.protocols: TLSv1.3
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        isolation.level: read_committed
+        allow.auto.create.topics: false
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+  threads:
+    virtual:
+      enabled: true
+  application:
+    name: obs-corporate-service
+  main:
+    banner-mode: "off"
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  datasource:
+    url: ${CORPORATE_DB_URL}
+    username: ${CORPORATE_DB_USERNAME}
+    password: ${CORPORATE_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+  flyway:
+    schemas: corporate
+    default-schema: corporate
+  grpc:
+    server:
+      port: 9090
+      max-inbound-message-size: 64KB
+      reflection:
+        enabled: false
+      ssl:
+        enabled: true
+        bundle: corporate-server
+        client-auth: REQUIRE
+  ssl:
+    bundle:
+      pem:
+        corporate-server:
+          options:
+            enabled-protocols: TLSv1.3
+          keystore:
+            certificate: ${CORPORATE_TLS_CERTIFICATE}
+            private-key: ${CORPORATE_TLS_PRIVATE_KEY}
+          truststore:
+            certificate: ${CORPORATE_TLS_CA}
+server:
+  port: 8080
+  shutdown: graceful
+logging:
+  level:
+    root: ${CORPORATE_LOG_LEVEL:INFO}
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service_name: ${spring.application.name}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  tracing:
+    propagation:
+      type: w3c
+    export:
+      otlp:
+        enabled: ${CORPORATE_OTLP_TRACES_ENABLED:true}
+    sampling:
+      probability: ${CORPORATE_TRACE_SAMPLE_RATE:1.0}
+  logging:
+    export:
+      otlp:
+        enabled: ${CORPORATE_OTLP_LOGS_ENABLED:true}
+  opentelemetry:
+    resource-attributes:
+      "service.name": ${spring.application.name}
+      "deployment.environment.name": ${CORPORATE_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${CORPORATE_OTLP_TRACES_ENDPOINT:${CORPORATE_OTLP_ENDPOINT:http://localhost:4318}/v1/traces}
+          transport: http
+          timeout: 5s
+          connect-timeout: 2s
+    logging:
+      export:
+        otlp:
+          endpoint: ${CORPORATE_OTLP_LOGS_ENDPOINT:${CORPORATE_OTLP_ENDPOINT:http://localhost:4318}/v1/logs}
+          transport: http
+          timeout: 5s
+          connect-timeout: 2s
+  otlp:
+    metrics:
+      export:
+        enabled: ${CORPORATE_OTLP_METRICS_ENABLED:true}
+        url: ${CORPORATE_OTLP_METRICS_ENDPOINT:${CORPORATE_OTLP_ENDPOINT:http://localhost:4318}/v1/metrics}
+corporate:
+  cursor-key: ${CORPORATE_CURSOR_KEY:}
+  receipt-key: ${CORPORATE_RECEIPT_KEY:}
+  crypto:
+    rekey-receipts: ${CORPORATE_REKEY_RECEIPTS:false}
+  workloads:
+    readers: ${CORPORATE_READERS:}
+    writers: ${CORPORATE_WRITERS:}
+    delegated-readers: ${CORPORATE_DELEGATED_READERS:}
+  http:
+    reference-key: ${CORPORATE_HTTP_REFERENCE_KEY:}
+    dependencies:
+      client-auth: ${CORPORATE_HTTP_CLIENT_AUTH:}
+      client-permissions: ${CORPORATE_HTTP_CLIENT_PERMISSIONS:}
+      bank-auth: ${CORPORATE_HTTP_BANK_AUTH:}
+      bank-permissions: ${CORPORATE_HTTP_BANK_PERMISSIONS:}
+      certificate: ${CORPORATE_HTTP_TLS_CERTIFICATE:}
+      private-key: ${CORPORATE_HTTP_TLS_PRIVATE_KEY:}
+      ca: ${CORPORATE_HTTP_TLS_CA:}
+
+obs:
+  audit:
+    schema: corporate
+    relay-enabled: ${CORPORATE_AUDIT_RELAY_ENABLED:true}
+    poll-interval-ms: ${CORPORATE_AUDIT_POLL_INTERVAL_MS:1000}
+    batch-size: ${CORPORATE_AUDIT_BATCH_SIZE:100}
+    publish-timeout-ms: ${CORPORATE_AUDIT_PUBLISH_TIMEOUT_MS:10000}
+  messaging:
+    enabled: ${CORPORATE_ONBOARDING_KAFKA_ENABLED:false}
+    service: corporate
+    schema: corporate
+    keys:
+      corporate: ${CORPORATE_ONBOARDING_KEY:}
+corporate-onboarding:
+  # Trusted onboarding producer is mapped to an explicit, existing workload allowlist entry.
+  caller: ${CORPORATE_ONBOARDING_CALLER:}

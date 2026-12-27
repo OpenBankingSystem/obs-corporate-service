@@ -1,0 +1,32 @@
+# istioctl overlay for the control plane serving OBS sidecars. Merge with the
+# installed configuration. The policy applies to ALL proxies on that revision.
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+spec:
+  # Use a separate sidecar revision. Reuse the existing installation's other settings.
+  revision: obs-pqc
+  profile: minimal
+  components:
+    pilot:
+      k8s:
+        env:
+          - name: COMPLIANCE_POLICY
+            value: pqc
+          # Only for a newly generated root. Use an operator-provided CA in production.
+          - name: CITADEL_SELF_SIGNED_CA_RSA_KEY_SIZE
+            value: "3072"
+  meshConfig:
+    meshMTLS:
+      minProtocolVersion: TLSV1_3
+    tlsDefaults:
+      minProtocolVersion: TLSV1_3
+      ecdhCurves: [X25519MLKEM768]
+    defaultConfig:
+      holdApplicationUntilProxyStarts: true
+      proxyStatsMatcher:
+        inclusionRegexps:
+          - '.*\.ssl\.(curves|versions)\..*'
+      proxyMetadata:
+        COMPLIANCE_POLICY: pqc
+        ECC_SIGNATURE_ALGORITHM: ECDSA
+        ECC_CURVE: P384

@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package obs.corporate.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "ua.obs.corporate.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "ProfileAccessProtocol";
+
+service CorporateProfileAccessService {
+  // Compatibility-only legacy contract. The registry does not implement this
+  // service; membership/profile APIs will be owned by a separate service.
+  option deprecated = true;
+  rpc ListAccessibleProfiles(ListAccessibleProfilesRequest) returns (ListAccessibleProfilesResponse);
+  rpc ResolveProfileAccess(ResolveProfileAccessRequest) returns (ResolveProfileAccessResponse);
+  // Resource services call this before protected business operations.
+  rpc CheckProfilePermission(CheckProfilePermissionRequest) returns (CheckProfilePermissionResponse);
+}
+
+message ListAccessibleProfilesRequest {
+  string user_id = 1;
+  // Default 50, maximum 100. Invalid bounds return INVALID_ARGUMENT.
+  int32 page_size = 2;
+  // Opaque cursor bound to the user and query; a cursor is not authorization.
+  string page_token = 3;
+}
+
+message ListAccessibleProfilesResponse {
+  repeated AccessibleProfile profiles = 1;
+  string next_page_token = 2;
+}
+
+message AccessibleProfile {
+  string profile_id = 1;
+  string legal_entity_id = 2;
+  string legal_entity_display_name = 3;
+  string position_display_name = 4;
+}
+
+message ResolveProfileAccessRequest {
+  string user_id = 1;
+  string profile_id = 2;
+}
+
+message ResolveProfileAccessResponse {
+  // Missing, foreign and inactive profiles return allowed=false without entity details.
+  bool allowed = 1;
+  // Populated only when allowed=true. Auth must check echoed user/profile IDs.
+  string user_id = 2;
+  string profile_id = 3;
+  string legal_entity_id = 4;
+  google.protobuf.Timestamp evaluated_at = 5;
+  // Opaque version for audit, not permission to use stale decisions.
+  string policy_revision = 6;
+}
+
+message CheckProfilePermissionRequest {
+  // Taken from a validated token, never directly trusted from a request body.
+  string user_id = 1;
+  string profile_id = 2;
+  string legal_entity_id = 3;
+  // Versioned business feature identifier, e.g. PAYMENTS_CREATE.
+  string feature_code = 4;
+  string action = 5;
+  // Both are required for resource-scoped permissions; omit both for entity scope.
+  string resource_type = 6;
+  string resource_id = 7;
+}
+
+message CheckProfilePermissionResponse {
+  // Defaults to deny. Includes membership, entity status and feature entitlement.
+  // Release/Ops toggles and operation-specific checks remain additional gates.
+  bool allowed = 1;
+  google.protobuf.Timestamp evaluated_at = 2;
+  string policy_revision = 3;
+}
