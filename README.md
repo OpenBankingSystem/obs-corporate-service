@@ -69,7 +69,7 @@ docker build -f Dockerfile -t obs-corporate-service:0.1.0 ..
 | CORPORATE_READERS, CORPORATE_WRITERS | Списки дозволених SPIFFE URI SAN |
 
 ```bash
-java -jar target/obs-corporate-service-0.1.0-SNAPSHOT.jar
+SPRING_PROFILES_ACTIVE=dev java -jar target/obs-corporate-service-0.1.0-SNAPSHOT.jar
 ```
 
 gRPC:9090. HTTP:8080 містить REST-контролери трьох каналів і health-проби. Детальні маршрути й підключення Auth: [channel-apis.md](docs/channel-apis.md). Проби: /actuator/health/liveness та /actuator/health/readiness; readiness перевіряє БД. Логи — JSON у stdout з `traceId`/`spanId` під активним span; logs, traces і metrics також надсилаються через OTLP/HTTP. `CORPORATE_OTLP_ENDPOINT` — базова HTTP адреса колектора (типово `http://localhost:4318`); `CORPORATE_TRACE_SAMPLE_RATE` — частка трасування (типово `1.0`). Налаштування, кореляція, локальний колектор і межа Kafka inbox: [observability.md](docs/observability.md).
